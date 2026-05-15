@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Auto-Scaling Node.js API — Bharti Singhal</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; padding: 2rem; }
+    .container { max-width: 900px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+    h1 { font-size: 1.5rem; font-weight: 600; }
+    .subtitle { font-size: 0.85rem; color: #94a3b8; margin-top: 4px; }
+    .badge { display: flex; align-items: center; gap: 8px; background: #0f2f1f; border: 1px solid #16a34a; border-radius: 8px; padding: 6px 14px; font-size: 0.85rem; color: #4ade80; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+    .metric { background: #1e2433; border-radius: 10px; padding: 1rem; }
+    .metric-label { font-size: 0.8rem; color: #94a3b8; margin-bottom: 6px; }
+    .metric-value { font-size: 1.6rem; font-weight: 600; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1.5rem; }
+    .card { background: #1a1f2e; border: 1px solid #2d3748; border-radius: 12px; padding: 1.25rem; }
+    .card-title { font-size: 0.75rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 1rem; font-weight: 600; }
+    .endpoint { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid #2d3748; }
+    .endpoint:last-child { border-bottom: none; }
+    .method { font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; background: #0f2f1f; color: #4ade80; }
+    .ep-path { font-family: monospace; font-size: 0.85rem; margin-left: 8px; }
+    .status-ok { font-size: 0.8rem; color: #4ade80; }
+    .status-warn { font-size: 0.8rem; color: #f59e0b; }
+    .stack-item { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 0.9rem; color: #cbd5e1; border-bottom: 1px solid #2d3748; }
+    .stack-item:last-child { border-bottom: none; }
+    .icon { width: 20px; height: 20px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+    .scale-bar { display: grid; grid-template-columns: 1fr 1fr 1fr; border-radius: 10px; overflow: hidden; border: 1px solid #2d3748; }
+    .scale-zone { padding: 12px; text-align: center; }
+    .scale-zone p:first-child { font-size: 0.75rem; margin-bottom: 4px; }
+    .scale-zone p:last-child { font-size: 0.9rem; font-weight: 600; }
+    .zone-down { background: #0f2f1f; color: #4ade80; }
+    .zone-mid { background: #1e2433; color: #94a3b8; }
+    .zone-up { background: #2f1515; color: #f87171; }
+    .uptime-bar { height: 6px; background: #2d3748; border-radius: 4px; margin-top: 8px; overflow: hidden; }
+    .uptime-fill { height: 100%; background: #4ade80; border-radius: 4px; width: 99.9%; }
+    @media(max-width:600px){ .grid-2{grid-template-columns:1fr;} header{flex-direction:column;align-items:flex-start;gap:12px;} }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div>
+      <p class="subtitle">Bharti Singhal — DevOps Portfolio Project</p>
+      <h1>Auto-Scaling Node.js API</h1>
+    </div>
+    <div class="badge" id="status-badge">
+      <div class="dot"></div>
+      <span id="status-text">Checking...</span>
+    </div>
+  </header>
+
+  <div class="grid-4">
+    <div class="metric">
+      <div class="metric-label">🖥 Instances</div>
+      <div class="metric-value">1 <span style="font-size:0.9rem;color:#94a3b8;">/ 3 max</span></div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">⚡ CPU threshold</div>
+      <div class="metric-value">70<span style="font-size:0.9rem;">%</span></div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">⏱ Uptime</div>
+      <div class="metric-value" id="uptime">--</div>
+      <div class="uptime-bar"><div class="uptime-fill"></div></div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">🌍 Environment</div>
+      <div class="metric-value" style="font-size:1rem;padding-top:6px;" id="env">--</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">API endpoints</div>
+      <div class="endpoint">
+        <div><span class="method">GET</span><span class="ep-path">/</span></div>
+        <span class="status-ok" id="root-status">●</span>
+      </div>
+      <div class="endpoint">
+        <div><span class="method">GET</span><span class="ep-path">/health</span></div>
+        <span class="status-ok" id="health-status">●</span>
+      </div>
+      <div class="endpoint">
+        <div><span class="method">GET</span><span class="ep-path">/api/items</span></div>
+        <span class="status-ok">●</span>
+      </div>
+      <div class="endpoint">
+        <div><span class="method" style="background:#2f1f00;color:#f59e0b;">GET</span><span class="ep-path">/api/stress</span></div>
+        <span class="status-warn">CPU test</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Tech stack</div>
+      <div class="stack-item"><div class="icon" style="background:#0f2f1f;color:#4ade80;">N</div>Node.js + Express</div>
+      <div class="stack-item"><div class="icon" style="background:#0a1f3f;color:#60a5fa;">D</div>Docker + AWS ECR</div>
+      <div class="stack-item"><div class="icon" style="background:#2f1f00;color:#f59e0b;">⚖</div>ALB + Auto Scaling</div>
+      <div class="stack-item"><div class="icon" style="background:#1f0f2f;color:#c084fc;">T</div>Terraform IaC</div>
+      <div class="stack-item"><div class="icon" style="background:#1f1f1f;color:#e2e8f0;">⚙</div>GitHub Actions CI/CD</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Auto-scaling rule</div>
+    <div class="scale-bar">
+      <div class="scale-zone zone-down">
+        <p>CPU below 20%</p>
+        <p>Scale down</p>
+      </div>
+      <div class="scale-zone zone-mid">
+        <p>Normal range</p>
+        <p>20% – 70%</p>
+      </div>
+      <div class="scale-zone zone-up">
+        <p>CPU above 70%</p>
+        <p>Scale up</p>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  async function checkHealth() {
+    try {
+      const res = await fetch('/health');
+      const data = await res.json();
+      document.getElementById('status-text').textContent = 'System healthy';
+      document.getElementById('status-badge').style.borderColor = '#16a34a';
+      const secs = Math.floor(data.uptime);
+      const h = Math.floor(secs/3600), m = Math.floor((secs%3600)/60), s = secs%60;
+      document.getElementById('uptime').textContent = h > 0 ? `${h}h ${m}m` : `${m}m ${s}s`;
+      document.getElementById('env').textContent = data.environment || 'production';
+    } catch {
+      document.getElementById('status-text').textContent = 'Checking...';
+    }
+  }
+  checkHealth();
+  setInterval(checkHealth, 10000);
+</script>
+</body>
+</html>
